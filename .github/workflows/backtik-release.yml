@@ -93,21 +93,12 @@ jobs:
   build:
     needs: sync
     if: needs.sync.outputs.version != ''
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - architecture: amd64
-            runner: ubuntu-latest
-          - architecture: arm64
-            runner: ubuntu-24.04-arm
     outputs:
-      amd64: ${{ steps.digest.outputs.amd64 }}
-      arm64: ${{ steps.digest.outputs.arm64 }}
+      digest: ${{ steps.image.outputs.digest }}
     env:
       DOCKER_BUILD_RECORD_UPLOAD: 'false'
     steps:
@@ -137,20 +128,15 @@ jobs:
             INFISICAL_CLI_VERSION=${{ steps.versions.outputs.cli }}
             DD_GIT_REPOSITORY_URL=https://github.com/${{ github.repository }}
             DD_GIT_COMMIT_SHA=${{ needs.sync.outputs.commit }}
-          platforms: linux/${{ matrix.architecture }}
+          platforms: linux/amd64
+          provenance: mode=min
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ needs.sync.outputs.commit }}
             org.opencontainers.image.version=${{ needs.sync.outputs.version }}
-          cache-from: type=gha,scope=infisical-${{ matrix.architecture }}
-          cache-to: type=gha,scope=infisical-${{ matrix.architecture }},mode=max
-      - name: Export platform digest
-        id: digest
-        env:
-          ARCH: ${{ matrix.architecture }}
-          DIGEST: ${{ steps.image.outputs.digest }}
-        run: echo "$ARCH=$DIGEST" >> "$GITHUB_OUTPUT"
+          cache-from: type=gha,scope=infisical-amd64
+          cache-to: type=gha,scope=infisical-amd64,mode=max
 
   publish:
     needs: [sync, build]
@@ -172,16 +158,14 @@ jobs:
           VERSION: ${{ needs.sync.outputs.version }}
           SOURCE: ${{ needs.sync.outputs.source }}
           COMMIT: ${{ needs.sync.outputs.commit }}
-          AMD64: ${{ needs.build.outputs.amd64 }}
-          ARM64: ${{ needs.build.outputs.arm64 }}
+          DIGEST: ${{ needs.build.outputs.digest }}
         run: |
-          [[ "$AMD64" =~ ^sha256:[0-9a-f]{64}$ && "$ARM64" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
           docker buildx imagetools create \
             --tag "$IMAGE:$VERSION" --tag "$IMAGE:latest" \
-            "$IMAGE@$AMD64" "$IMAGE@$ARM64"
+            "$IMAGE@$DIGEST"
           docker buildx imagetools inspect "$IMAGE:$VERSION" --raw | jq -e '
-            [.manifests[].platform | select(.os == "linux") | .architecture] |
-            index("amd64") != null and index("arm64") != null'
+            [.manifests[].platform | select(.os == "linux") | .architecture] == ["amd64"]'
           if git ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/$VERSION" > /dev/null; then
             tagged=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/$VERSION" | cut -f1)
             [[ "$tagged" == "$COMMIT" ]]
@@ -190,7 +174,7 @@ jobs:
             --title "Infisical $VERSION (Backtik)" --latest \
             --notes "Based on [$UPSTREAM $VERSION](https://github.com/$UPSTREAM/releases/tag/$VERSION) at \`$SOURCE\`.
 
-          Image: \`$IMAGE:$VERSION\` (Linux amd64 and arm64)."
+          Image: \`$IMAGE:$VERSION\` (Linux amd64)."
 
       - name: Continue with the next pending stable release
         env:
