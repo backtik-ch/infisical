@@ -67,6 +67,11 @@ const SOCIAL_PROVIDERS: Partial<
     loginMethod: LoginMethod.GOOGLE,
     disabledMessage: "Login with Google is disabled by administrator."
   },
+  [AuthMethod.AUTHENTIK]: {
+    aliasType: UserAliasType.AUTHENTIK,
+    loginMethod: LoginMethod.AUTHENTIK,
+    disabledMessage: "Login with Authentik is disabled by the administrator."
+  },
   [AuthMethod.GITLAB]: {
     aliasType: UserAliasType.GITLAB,
     loginMethod: LoginMethod.GITLAB,
@@ -110,6 +115,17 @@ export class SocialSignInService implements TSocialSignInService {
     const ref = { aliasType: provider.aliasType, externalId: providerUserId };
     const account = await this.federatedAccountService.findExternalAccount(ref, email);
     const { user } = account;
+    const isAuthentik = authMethod === AuthMethod.AUTHENTIK;
+    if (
+      isAuthentik &&
+      (!isEmailVerifiedByProvider ||
+        !user?.isAccepted ||
+        !user.isEmailVerified ||
+        user.isGhost ||
+        EmailAddress.normalize(user.email || user.username) !== email)
+    ) {
+      throw refused("Authentik sign-in requires a matching, verified Infisical account.");
+    }
 
     // Captured before any write, to tell whether this sign-in completed the sign-up.
     const wasAcceptedBeforeLogin = Boolean(user?.isAccepted);
@@ -163,9 +179,10 @@ export class SocialSignInService implements TSocialSignInService {
       {
         ref,
         expectedAliasId: account.alias?.id ?? null,
+        ...(isAuthentik && user ? { existingUserId: user.id } : {}),
         email,
-        firstName,
-        lastName,
+        firstName: isAuthentik ? user?.firstName : firstName,
+        lastName: isAuthentik ? user?.lastName : lastName,
         mailboxTrust: isEmailVerifiedByProvider,
         newUser: {
           authMethods: [authMethod],
@@ -177,7 +194,7 @@ export class SocialSignInService implements TSocialSignInService {
           authMethod,
           isVerifiedByProvider: isEmailVerifiedByProvider,
           linkAccount: isTrustedForAccount,
-          moveToAssertedEmail: isTrustedForAccount && !isDisposableAddress
+          moveToAssertedEmail: !isAuthentik && isTrustedForAccount && !isDisposableAddress
         },
         skipWritesWhenStale: true
       },

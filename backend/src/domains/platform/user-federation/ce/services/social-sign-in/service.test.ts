@@ -82,6 +82,57 @@ const googleLogin = (overrides: Partial<TSocialSignInInput> = {}): TSocialSignIn
   ...overrides
 });
 
+describe("Authentik sign-in", () => {
+  const input = googleLogin({
+    email: "alice@corp.com",
+    authMethod: AuthMethod.AUTHENTIK,
+    providerUserId: "authentik-subject"
+  });
+
+  test("opens a session on the existing verified account", async () => {
+    const accounts = arrange();
+    const user = accounts.userStore.add({
+      username: input.email,
+      email: input.email,
+      authMethods: [AuthMethod.EMAIL],
+      isAccepted: true,
+      isEmailVerified: true,
+      firstName: "Existing name"
+    });
+
+    const result = await accounts.socialSignInService.signIn(input);
+
+    expect(result.result).toBe(ProviderAuthResult.SESSION);
+    expect(result.user).toMatchObject({ id: user.id, firstName: "Existing name" });
+    expect(result.didCompleteSignup).toBe(false);
+  });
+
+  test.each(["unknown", "unverified mailbox", "disabled login"] as const)(
+    "refuses sign-in without changing aliases for %s",
+    async (scenario) => {
+      const accounts = arrange(
+        scenario === "disabled login" ? { settings: { enabledLoginMethods: [LoginMethod.EMAIL] } } : {}
+      );
+      if (scenario !== "unknown") {
+        accounts.userStore.add({
+          username: input.email,
+          email: input.email,
+          isAccepted: true,
+          isEmailVerified: true
+        });
+      }
+
+      await expect(
+        accounts.socialSignInService.signIn({
+          ...input,
+          isEmailVerifiedByProvider: scenario !== "unverified mailbox"
+        })
+      ).rejects.toBeInstanceOf(RuleViolationError);
+      expect(accounts.userAliasStore.all()).toHaveLength(0);
+    }
+  );
+});
+
 describe("SocialSignInService.signIn", () => {
   test("should refuse to create an account on a disposable email domain", async () => {
     // Setup

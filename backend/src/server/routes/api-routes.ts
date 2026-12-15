@@ -22,6 +22,7 @@ import { registerAgentVaultMcpOauthServerMetadataRouter } from "@app/ee/routes/v
 import { registerV2EERoutes } from "@app/ee/routes/v2";
 import { ApiDocsTags } from "@app/lib/api-docs";
 import { MCP_ENDPOINT_PATH, MCP_RESOURCE_METADATA_PATH } from "@app/lib/auth/oauth";
+import { getAuthentikConfig } from "@app/lib/config/authentik";
 import { getConfig } from "@app/lib/config/env";
 import { logger } from "@app/lib/logger";
 import { readLimit } from "@app/server/config/rateLimiter";
@@ -70,6 +71,7 @@ export const registerApiRoutes = async (
           redisConfigured: z.boolean().optional(),
           secretScanningConfigured: z.boolean().optional(),
           samlDefaultOrgSlug: z.string().optional(),
+          authentikLoginEnabled: z.boolean().optional(),
           auditLogStorageDisabled: z.boolean().optional(),
           maxIdentityAccessTokenTTL: z.number().optional()
         })
@@ -100,6 +102,7 @@ export const registerApiRoutes = async (
         redisConfigured: cfg.isRedisConfigured,
         secretScanningConfigured: cfg.isSecretScanningConfigured,
         samlDefaultOrgSlug: cfg.samlDefaultOrgSlug,
+        authentikLoginEnabled: Boolean(getAuthentikConfig(cfg)),
         auditLogStorageDisabled: Boolean(DISABLE_POSTGRES_AUDIT_LOG_STORAGE),
         maxIdentityAccessTokenTTL: cfg.MAX_MACHINE_IDENTITY_TOKEN_AGE
       };

@@ -270,6 +270,7 @@ declare module "fastify" {
     callbackPort: string;
     isAdminLogin: boolean;
     orgSlug?: string;
+    authentikLogin?: { state: string; nonce: string; verifier: string };
   }
 
   interface FastifyRequest {

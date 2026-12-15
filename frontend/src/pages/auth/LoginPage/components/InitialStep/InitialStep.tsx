@@ -53,7 +53,11 @@ type Props = {
   isAdmin?: boolean;
 };
 
-type SocialLoginMethod = LoginMethod.GOOGLE | LoginMethod.GITHUB | LoginMethod.GITLAB;
+type SocialLoginMethod =
+  | LoginMethod.GOOGLE
+  | LoginMethod.GITHUB
+  | LoginMethod.GITLAB
+  | LoginMethod.AUTHENTIK;
 
 type LoginOptionDescriptor = {
   id: string;
@@ -193,6 +197,9 @@ export const InitialStep = ({ isAdmin }: Props) => {
   const shouldDisplayLoginMethod = (method: LoginMethod) =>
     isAdmin || !config.enabledLoginMethods || config.enabledLoginMethods.includes(method);
 
+  const showAuthentik =
+    serverDetails?.authentikLoginEnabled && shouldDisplayLoginMethod(LoginMethod.AUTHENTIK);
+
   const socialLoginMethods = (
     [
       {
@@ -252,7 +259,7 @@ export const InitialStep = ({ isAdmin }: Props) => {
   const socialLoginOptions = loginOptions.filter(({ kind }) => kind === "social");
   const organizationLoginOptions = loginOptions.filter(({ kind }) => kind === "organization");
   const moreLoginOptionsCount = lastUsedLoginOption ? loginOptions.length - 1 : 0;
-  const hasButtonLoginMethod = loginOptions.length > 0;
+  const hasButtonLoginMethod = loginOptions.length > 0 || showAuthentik;
   const handleLoginFailure = () => {
     setLoginError(true);
     const errorMessage = callbackPort
@@ -355,7 +362,14 @@ export const InitialStep = ({ isAdmin }: Props) => {
           </CardAction>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          {hasButtonLoginMethod && (
+          {showAuthentik && (
+            <OrgLoginButton
+              label="Authentik"
+              showLastUsed={isLastUsedMethod(LoginMethod.AUTHENTIK)}
+              onClick={() => handleSocialLogin(LoginMethod.AUTHENTIK)}
+            />
+          )}
+          {loginOptions.length > 0 && (
             <div className="flex w-full flex-col">
               {lastUsedLoginOption ? (
                 <>

@@ -19,6 +19,7 @@ const loginMethods: { value: LoginMethod; label: string; image?: string }[] = [
   { value: LoginMethod.GOOGLE, label: "Google SSO", image: "Google Workspace.svg" },
   { value: LoginMethod.GITHUB, label: "GitHub SSO", image: "GitHub.png" },
   { value: LoginMethod.GITLAB, label: "GitLab SSO", image: "GitLab.png" },
+  { value: LoginMethod.AUTHENTIK, label: "Authentik" },
   { value: LoginMethod.SAML, label: "SAML SSO" },
   { value: LoginMethod.OIDC, label: "OIDC SSO" },
   { value: LoginMethod.LDAP, label: "LDAP", image: "LDAP.png" }

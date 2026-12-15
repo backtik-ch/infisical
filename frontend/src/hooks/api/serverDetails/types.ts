@@ -5,6 +5,7 @@ export type ServerStatus = {
   secretScanningConfigured: boolean;
   redisConfigured: boolean;
   samlDefaultOrgSlug: string;
+  authentikLoginEnabled?: boolean;
   auditLogStorageDisabled: boolean;
   maxIdentityAccessTokenTTL?: number;
 };

@@ -610,6 +610,9 @@ const envSchema = z
     ),
     // Oauth
     DEFAULT_SAML_ORG_SLUG: zpStr(z.string().optional()).default(process.env.NEXT_PUBLIC_SAML_ORG_SLUG),
+    AUTHENTIK_ISSUER: zpStr(z.string().url().max(2048).optional()),
+    AUTHENTIK_CLIENT_ID: zpStr(z.string().max(255).optional()),
+    AUTHENTIK_CLIENT_SECRET: zpStr(z.string().max(4096).optional()),
     // integration client secrets
     // heroku
     CLIENT_ID_HEROKU: zpStr(z.string().optional()),

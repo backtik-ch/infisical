@@ -23,7 +23,8 @@ export enum UserAliasType {
   OIDC = "oidc",
   GOOGLE = "google",
   GITHUB = "github",
-  GITLAB = "gitlab"
+  GITLAB = "gitlab",
+  AUTHENTIK = "authentik"
 }
 
 // Alias types scoped to one org. Social aliases carry a null orgId and are global, so letting them resolve a

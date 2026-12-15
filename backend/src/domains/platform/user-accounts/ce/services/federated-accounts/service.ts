@@ -47,6 +47,7 @@ export type TResolveExternalAccountInput = {
   // The alias findExternalAccount returned, or null. A concurrent sign-in that created or changed it since is refused
   // with StateConflictError instead of provisioning the identity a second time.
   expectedAliasId: string | null;
+  existingUserId?: string;
   // Sanitized.
   email: string;
   firstName?: string | null;
@@ -197,6 +198,7 @@ export class FederatedAccountService implements TFederatedAccountService {
   async resolveExternalAccount(input: TResolveExternalAccountInput): Promise<TExternalAccountResolution> {
     const alias = await this.userAliasStore.findByExternalId(input.ref);
     if ((alias?.id ?? null) !== input.expectedAliasId) throw concurrentSignIn();
+    if (alias && input.existingUserId && alias.userId !== input.existingUserId) throw concurrentSignIn();
     return alias ? this.resolveAliasedAccount(alias, input) : this.provisionAlias(input);
   }
 
@@ -357,6 +359,7 @@ export class FederatedAccountService implements TFederatedAccountService {
       let isNewUser = false;
       let adoptedFromUsername: string | null = null;
       let user = await stores.userStore.findByUsername(email);
+      if (input.existingUserId && user?.id !== input.existingUserId) throw concurrentSignIn();
       if (!user && placeholder) {
         ({ user, adoptedFromUsername } = await adoptPlaceholder(stores.userStore, placeholder, email));
       }

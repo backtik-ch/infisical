@@ -7,6 +7,7 @@ export enum LoginMethod {
   GOOGLE = "google",
   GITHUB = "github",
   GITLAB = "gitlab",
+  AUTHENTIK = "authentik",
   SAML = "saml",
   LDAP = "ldap",
   OIDC = "oidc"

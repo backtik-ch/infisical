@@ -27,6 +27,7 @@ const formSchema = z.object({
   isGoogleEnabled: z.boolean(),
   isGithubEnabled: z.boolean(),
   isGitlabEnabled: z.boolean(),
+  isAuthentikEnabled: z.boolean(),
   isSamlEnabled: z.boolean(),
   isLdapEnabled: z.boolean(),
   isOidcEnabled: z.boolean()
@@ -43,6 +44,7 @@ const loginMethods: Array<{
   { id: "google-enabled", label: "Google SSO", name: "isGoogleEnabled" },
   { id: "enable-github", label: "GitHub SSO", name: "isGithubEnabled" },
   { id: "enable-gitlab", label: "GitLab SSO", name: "isGitlabEnabled" },
+  { id: "enable-authentik", label: "Authentik", name: "isAuthentikEnabled" },
   { id: "enable-saml", label: "SAML SSO", name: "isSamlEnabled" },
   { id: "enable-oidc", label: "OIDC SSO", name: "isOidcEnabled" },
   { id: "enable-ldap", label: "LDAP", name: "isLdapEnabled" }
@@ -66,6 +68,7 @@ export const AuthenticationPageForm = () => {
           isGoogleEnabled: enabledLoginMethods.includes(LoginMethod.GOOGLE),
           isGithubEnabled: enabledLoginMethods.includes(LoginMethod.GITHUB),
           isGitlabEnabled: enabledLoginMethods.includes(LoginMethod.GITLAB),
+          isAuthentikEnabled: enabledLoginMethods.includes(LoginMethod.AUTHENTIK),
           isSamlEnabled: enabledLoginMethods.includes(LoginMethod.SAML),
           isLdapEnabled: enabledLoginMethods.includes(LoginMethod.LDAP),
           isOidcEnabled: enabledLoginMethods.includes(LoginMethod.OIDC)
@@ -75,6 +78,7 @@ export const AuthenticationPageForm = () => {
           isGoogleEnabled: true,
           isGithubEnabled: true,
           isGitlabEnabled: true,
+          isAuthentikEnabled: true,
           isSamlEnabled: true,
           isLdapEnabled: true,
           isOidcEnabled: true
@@ -97,6 +101,10 @@ export const AuthenticationPageForm = () => {
 
     if (formData.isGitlabEnabled) {
       enabledMethods.push(LoginMethod.GITLAB);
+    }
+
+    if (formData.isAuthentikEnabled) {
+      enabledMethods.push(LoginMethod.AUTHENTIK);
     }
 
     if (formData.isSamlEnabled) {

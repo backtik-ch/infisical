@@ -169,6 +169,7 @@ export const superAdminServiceFactory = ({
         [LoginMethod.EMAIL]: [AuthMethod.EMAIL],
         [LoginMethod.GOOGLE]: [AuthMethod.GOOGLE],
         [LoginMethod.GITLAB]: [AuthMethod.GITLAB],
+        [LoginMethod.AUTHENTIK]: [AuthMethod.AUTHENTIK],
         [LoginMethod.GITHUB]: [AuthMethod.GITHUB],
         [LoginMethod.LDAP]: [AuthMethod.LDAP],
         [LoginMethod.SAML]: [],

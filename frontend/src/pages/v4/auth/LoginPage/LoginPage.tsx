@@ -39,7 +39,11 @@ const loginFormSchema = z.object({
 
 type LoginFormData = z.infer<typeof loginFormSchema>;
 
-type SocialLoginMethod = LoginMethod.GOOGLE | LoginMethod.GITHUB | LoginMethod.GITLAB;
+type SocialLoginMethod =
+  | LoginMethod.GOOGLE
+  | LoginMethod.GITHUB
+  | LoginMethod.GITLAB
+  | LoginMethod.AUTHENTIK;
 type OrgLoginMethod = LoginMethod.LDAP | LoginMethod.OIDC | LoginMethod.SAML;
 
 type LoginOption = {
@@ -156,6 +160,9 @@ export const LoginPage = ({ isAdmin }: { isAdmin?: boolean }) => {
   const lastUsedMethod = preview === "last-used" ? LoginMethod.GITHUB : lastLogin?.method;
   const shouldDisplayLoginMethod = (method: LoginMethod) =>
     isAdmin || !config.enabledLoginMethods || config.enabledLoginMethods.includes(method);
+
+  const showAuthentik =
+    serverDetails?.authentikLoginEnabled && shouldDisplayLoginMethod(LoginMethod.AUTHENTIK);
 
   const loginOptions: LoginOption[] = [
     ...SOCIAL_METHODS.filter(({ method }) => shouldDisplayLoginMethod(method)).map(
@@ -350,8 +357,19 @@ export const LoginPage = ({ isAdmin }: { isAdmin?: boolean }) => {
         ) : undefined
       }
     >
+      {showAuthentik && (
+        <ProviderButton
+          provider={LoginMethod.AUTHENTIK}
+          label="Continue with Authentik"
+          ariaLabel="Continue with Authentik"
+          badge={lastUsedMethod === LoginMethod.AUTHENTIK ? "Last used" : undefined}
+          onClick={() => handleSocialLogin(LoginMethod.AUTHENTIK)}
+        />
+      )}
       {renderButtonOptions()}
-      {loginOptions.length > 0 && canUseEmail && <div className={styles.divider}>or</div>}
+      {(showAuthentik || loginOptions.length > 0) && canUseEmail && (
+        <div className={styles.divider}>or</div>
+      )}
       {canUseEmail && (
         <form onSubmit={handleSubmit(handleEmailLogin)} noValidate>
           <Stack gap={16}>
