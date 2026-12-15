@@ -294,6 +294,8 @@ ENV INTERCOM_ID=$INTERCOM_ID
 
 COPY --from=backend-runner /app /backend
 COPY --from=frontend-runner /app ./backend/frontend-build
+COPY LICENSE /usr/share/doc/infisical/LICENSE
+COPY backend/src/ee/LICENSE.md /usr/share/doc/infisical/ENTERPRISE-LICENSE
 
 # Make export-assets script executable for CDN asset extraction
 RUN chmod +x /backend/scripts/export-assets.sh

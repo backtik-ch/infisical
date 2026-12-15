@@ -1,0 +1,204 @@
+name: Backtik Infisical Release
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: backtik-infisical-release
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  IMAGE: ghcr.io/backtik-ch/infisical
+  UPSTREAM: Infisical/infisical
+
+jobs:
+  sync:
+    if: github.repository == 'backtik-ch/infisical' && github.ref == 'refs/heads/backtik'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.sync.outputs.version }}
+      source: ${{ steps.sync.outputs.source }}
+      commit: ${{ steps.sync.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: backtik
+          fetch-depth: 0
+          filter: blob:none
+      - name: Merge the oldest pending stable upstream release
+        id: sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(cat .github/backtik-upstream-version)
+          [[ "$current" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+
+          gh api --paginate "repos/$UPSTREAM/releases?per_page=100" --jq \
+            '.[] | select(.draft == false and .prerelease == false) | .tag_name' > "$RUNNER_TEMP/upstream-releases"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq \
+            '.[] | select(.draft == false and .prerelease == false) | .tag_name' > "$RUNNER_TEMP/published-releases"
+          version=$(awk -v current="$current" '
+            FILENAME == ARGV[1] { published[$0] = 1; next }
+            /^v[0-9]+\.[0-9]+\.[0-9]+$/ && !published[$0] {
+              split(substr($0, 2), a, ".")
+              split(substr(current, 2), b, ".")
+              if (a[1]+0 > b[1]+0 || (a[1]+0 == b[1]+0 &&
+                (a[2]+0 > b[2]+0 || (a[2]+0 == b[2]+0 && a[3]+0 >= b[3]+0)))) print
+            }' "$RUNNER_TEMP/published-releases" "$RUNNER_TEMP/upstream-releases" | sort -V | sed -n '1p')
+          if [[ -z "$version" ]]; then
+            echo "All stable upstream releases at or above $current are published."
+            exit 0
+          fi
+
+          git remote add upstream "https://github.com/$UPSTREAM.git"
+          git config remote.upstream.promisor true
+          git config remote.upstream.partialclonefilter blob:none
+          git fetch --filter=blob:none --no-tags upstream "refs/tags/$version"
+          source=$(git rev-parse 'FETCH_HEAD^{commit}')
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if ! git merge-base --is-ancestor "$source" HEAD; then
+            if ! git merge --no-commit --no-ff "$source"; then
+              git rev-parse --verify -q MERGE_HEAD > /dev/null
+            fi
+            # Keep the fork workflow definitions when upstream CI changes.
+            git restore --source=HEAD --staged --worktree -- .github/workflows
+            if [[ -n "$(git diff --name-only --diff-filter=U)" ]]; then
+              git diff --name-only --diff-filter=U
+              echo "::error::Resolve the merge with $UPSTREAM $version on backtik and rerun."
+              exit 1
+            fi
+            printf '%s\n' "$version" > .github/backtik-upstream-version
+            git add .github/backtik-upstream-version
+            git -c core.hooksPath=/dev/null commit -m "Merge $UPSTREAM $version"
+          elif [[ "$version" != "$current" ]]; then
+            printf '%s\n' "$version" > .github/backtik-upstream-version
+            git add .github/backtik-upstream-version
+            git -c core.hooksPath=/dev/null commit -m "Record $UPSTREAM $version"
+          fi
+
+          git push origin HEAD:refs/heads/backtik
+          {
+            echo "version=$version"
+            echo "source=$source"
+            echo "commit=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: sync
+    if: needs.sync.outputs.version != ''
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - architecture: amd64
+            runner: ubuntu-latest
+          - architecture: arm64
+            runner: ubuntu-24.04-arm
+    outputs:
+      amd64: ${{ steps.digest.outputs.amd64 }}
+      arm64: ${{ steps.digest.outputs.arm64 }}
+    env:
+      DOCKER_BUILD_RECORD_UPLOAD: 'false'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.sync.outputs.commit }}
+          persist-credentials: false
+      - name: Read the CLI version from upstream
+        id: versions
+        run: |
+          cli=$(sed -n 's/^INFISICAL_CLI_VERSION=//p' build-versions.env)
+          [[ "$cli" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "cli=$cli" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@v7
+        id: image
+        with:
+          context: .
+          file: Dockerfile.standalone-infisical
+          build-args: |
+            INFISICAL_PLATFORM_VERSION=${{ needs.sync.outputs.version }}
+            INFISICAL_CLI_VERSION=${{ steps.versions.outputs.cli }}
+            DD_GIT_REPOSITORY_URL=https://github.com/${{ github.repository }}
+            DD_GIT_COMMIT_SHA=${{ needs.sync.outputs.commit }}
+          platforms: linux/${{ matrix.architecture }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ needs.sync.outputs.commit }}
+            org.opencontainers.image.version=${{ needs.sync.outputs.version }}
+          cache-from: type=gha,scope=infisical-${{ matrix.architecture }}
+          cache-to: type=gha,scope=infisical-${{ matrix.architecture }},mode=max
+      - name: Export platform digest
+        id: digest
+        env:
+          ARCH: ${{ matrix.architecture }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: echo "$ARCH=$DIGEST" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: [sync, build]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: write
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish the image and then the matching release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.sync.outputs.version }}
+          SOURCE: ${{ needs.sync.outputs.source }}
+          COMMIT: ${{ needs.sync.outputs.commit }}
+          AMD64: ${{ needs.build.outputs.amd64 }}
+          ARM64: ${{ needs.build.outputs.arm64 }}
+        run: |
+          [[ "$AMD64" =~ ^sha256:[0-9a-f]{64}$ && "$ARM64" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker buildx imagetools create \
+            --tag "$IMAGE:$VERSION" --tag "$IMAGE:latest" \
+            "$IMAGE@$AMD64" "$IMAGE@$ARM64"
+          docker buildx imagetools inspect "$IMAGE:$VERSION" --raw | jq -e '
+            [.manifests[].platform | select(.os == "linux") | .architecture] |
+            index("amd64") != null and index("arm64") != null'
+          if git ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/$VERSION" > /dev/null; then
+            tagged=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/$VERSION" | cut -f1)
+            [[ "$tagged" == "$COMMIT" ]]
+          fi
+          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$COMMIT" \
+            --title "Infisical $VERSION (Backtik)" --latest \
+            --notes "Based on [$UPSTREAM $VERSION](https://github.com/$UPSTREAM/releases/tag/$VERSION) at \`$SOURCE\`.
+
+          Image: \`$IMAGE:$VERSION\` (Linux amd64 and arm64)."
+
+      - name: Continue with the next pending stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.sync.outputs.version }}
+        run: |
+          latest=$(gh api "repos/$UPSTREAM/releases/latest" --jq .tag_name)
+          if [[ "$latest" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$latest" != "$VERSION" ]] \
+            && [[ "$(printf '%s\n' "$VERSION" "$latest" | sort -V | tail -1)" == "$latest" ]]; then
+            gh workflow run backtik-release.yml --repo "$GITHUB_REPOSITORY" --ref backtik
+          fi
