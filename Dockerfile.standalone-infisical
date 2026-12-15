@@ -232,7 +232,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libgnutls30t64=3.8.9-3+deb13u4 \
     libc6=2.41-12+deb13u4 \
     libc-bin=2.41-12+deb13u4 \
-    libssl3t64=3.5.7-1~deb13u3 \
+    libssl3t64 \
     dpkg=1.22.22 \
     apt=3.0.4 \
     libapt-pkg7.0=3.0.4 \
@@ -254,6 +254,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libudev1=257.13-1~deb13u1 \
     sed=4.9-2+deb13u1 \
     zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='\${Version}' libssl3t64)" ge 3.5.7-1~deb13u3 \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy Oracle Instant Client from parallel stage
