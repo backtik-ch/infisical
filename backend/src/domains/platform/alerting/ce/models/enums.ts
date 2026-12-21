@@ -5,7 +5,8 @@ export enum AlertChannelType {
   SlackApp = "slack-app",
   Webhook = "webhook",
   PagerDuty = "pagerduty",
-  MicrosoftTeams = "microsoft-teams"
+  MicrosoftTeams = "microsoft-teams",
+  IncidentIo = "incident-io"
 }
 
 // Stored in alert_channel_recipients.principalType.
@@ -79,6 +80,7 @@ export const MAX_CHANNELS_PER_ALERT = 10;
 export const MAX_ALERTS_PER_RESOURCE = 20;
 export const MAX_TARGET_IDS_PER_EVENT = 25;
 export const MAX_RECIPIENTS_PER_CHANNEL = 20;
+export const MAX_RECIPIENTS_PER_MESSAGE = 50;
 export const MAX_SLACK_APP_CHANNELS = 20;
 
 // Bounds each delivery request, so one slow destination can't stall a dispatch run.
