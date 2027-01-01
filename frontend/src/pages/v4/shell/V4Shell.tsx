@@ -1,6 +1,7 @@
 import { type MouseEvent, type ReactNode, useRef, useState } from "react";
 import { hueScope } from "@infisical/cipher/lib/hue";
 import { HuePortal } from "@infisical/cipher/scope";
+import { Avatar } from "@infisical/cipher/ui/avatar";
 import { Badge } from "@infisical/cipher/ui/badge";
 import type { BreadcrumbCrumb } from "@infisical/cipher/ui/breadcrumb";
 import { Icon } from "@infisical/cipher/ui/icon";
@@ -20,7 +21,7 @@ import { PageTitle } from "@app/components/PageTitle";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { AccessRestricted, labelledPermission } from "../access/ui";
-import { useAgentVaultSetupSidebar } from "../agent-vault/setup-checklist/SetupChecklist";
+import { useAgentVaultUsageSidebar } from "../agent-vault/free-usage/usage-sidebar";
 import {
   useCertManagerProjectId,
   usePendingRequestCount
@@ -39,7 +40,6 @@ import { productCurrentId, shellTrail, type V4ShellLevel } from "./levels";
 import { resolveShellLocation, type ShellLocation, withoutNavItem } from "./location";
 import {
   hueOf,
-  ORG_HUE,
   orgSections,
   products,
   productHome,
@@ -264,7 +264,10 @@ export const V4Shell = ({
     at.projectId ?? "",
     at.stackId ?? null
   );
-  const agentVaultSetup = useAgentVaultSetupSidebar(orgId, { ...at, projectId: loadedProjectId });
+  const agentVaultUsage = useAgentVaultUsageSidebar(
+    orgId,
+    at.level === "agent-vault" && Boolean(loadedProjectId)
+  );
   const blockedProducts = useBlockedProducts(orgId);
   const productUpgradeGate = useProductUpgradeGate(orgId, nav ? undefined : at.product);
   const hidden = useHiddenProducts();
@@ -295,7 +298,7 @@ export const V4Shell = ({
 
   const orgCrumb: BreadcrumbCrumb = {
     label: organization.name,
-    media: <Icon name="building" {...hueScope(ORG_HUE)} />,
+    media: <Avatar name={organization.name} size={20} />,
     href: `${base}/projects`,
     badges: session.organization.isSubOrganization ? (
       <Badge tone="soft" size="sm" collapse>
@@ -452,7 +455,7 @@ export const V4Shell = ({
             help={chrome.help}
             announcements={chrome.announcements}
             {...corner}
-            {...agentVaultSetup}
+            {...agentVaultUsage}
           />
           <AppInset>
             <ShellBanners
