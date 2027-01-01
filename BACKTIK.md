@@ -10,7 +10,7 @@ Dans la configuration de déploiement, sélectionner l’image versionnée indiq
 
 ## Connexion Authentik
 
-Le bouton **Continue with Authentik** est disponible dans les interfaces v3 et v4. Il utilise la connexion communautaire d’Infisical. Il ouvre une session sur un compte Infisical existant, accepté et vérifié, dont l’adresse correspond à celle vérifiée par Authentik. La politique de méthodes de connexion de l’instance et les règles des organisations s’appliquent.
+Le bouton **Continue with Authentik** est disponible dans l’interface v4. Il utilise la connexion communautaire d’Infisical. Il ouvre une session sur un compte Infisical existant, accepté et vérifié, dont l’adresse correspond à celle vérifiée par Authentik. La politique de méthodes de connexion de l’instance et les règles des organisations s’appliquent.
 
 Créer un fournisseur OAuth2/OpenID Connect confidentiel dans Authentik avec une clé de signature RSA et une URI de retour stricte `https://<infisical>/api/v1/sso/authentik`. Restreindre l’application aux utilisateurs autorisés. Vérifier que le fournisseur émet `sub`, `email` et `email_verified: true` pour les utilisateurs dont il a effectivement vérifié l’adresse. Voir la [configuration OAuth2 d’Authentik](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/).
 

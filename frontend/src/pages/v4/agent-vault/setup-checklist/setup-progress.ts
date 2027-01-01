@@ -1,5 +1,10 @@
 import { useMatchRoute, useNavigate } from "@tanstack/react-router";
 
+import {
+  canMcpGatewayTakeSignIns,
+  isManagedMcpGateway,
+  managedMcpGatewayState
+} from "@app/helpers/agentVaultMcpGateways";
 import { canSetUpAgentVault } from "@app/helpers/agentVaultPermissions";
 import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import { useLocalStorageState } from "@app/hooks";
@@ -42,7 +47,7 @@ export const useAgentVaultSetupProgress = (orgId: string, projectId: string) => 
     {
       enabled: canSetUp,
       refetchInterval: (query) =>
-        query.state.data?.mcpGateways.some((mcpGateway) => mcpGateway.heartbeat) ||
+        query.state.data?.mcpGateways.some(canMcpGatewayTakeSignIns) ||
         proxies.data?.proxies.some((proxy) => proxy.heartbeat)
           ? false
           : 30_000
@@ -75,9 +80,20 @@ export const useAgentVaultSetupProgress = (orgId: string, projectId: string) => 
   const isFailed = queries.some((query) => Boolean(query.error) && !query.data);
   const hasProxy = (proxies.data?.totalCount ?? 0) > 0;
   const hasConnectedProxy = Boolean(proxies.data?.proxies.some((proxy) => proxy.heartbeat));
-  const hasMcpGateway = (mcpGateways.data?.totalCount ?? 0) > 0;
+  const managedMcpGateway = mcpGateways.data?.mcpGateways.find(isManagedMcpGateway);
+  // The managed MCP gateway counts once it's on. Turned off, it is still something to set up on the MCP gateways page;
+  // unavailable on this instance, it isn't.
+  const isManagedMcpGatewayOff = Boolean(
+    managedMcpGateway && managedMcpGatewayState(managedMcpGateway) === "disabled"
+  );
+  const hasMcpGateway = Boolean(
+    mcpGateways.data?.mcpGateways.some(
+      (mcpGateway) =>
+        !isManagedMcpGateway(mcpGateway) || managedMcpGatewayState(mcpGateway) !== "unavailable"
+    )
+  );
   const hasConnectedMcpGateway = Boolean(
-    mcpGateways.data?.mcpGateways.some((mcpGateway) => mcpGateway.heartbeat)
+    mcpGateways.data?.mcpGateways.some(canMcpGatewayTakeSignIns)
   );
   const hasConnectedProxyOrMcpGateway = hasConnectedProxy || hasConnectedMcpGateway;
   const newestBundle = newestBundles.data?.accessBundles[0];
@@ -109,6 +125,7 @@ export const useAgentVaultSetupProgress = (orgId: string, projectId: string) => 
     restore: () => setDismissed((current) => ({ ...current, [projectId]: undefined })),
     hasProxy,
     hasMcpGateway,
+    isManagedMcpGatewayOff,
     hasConnectedProxyOrMcpGateway,
     newestBundle,
     hasService,
@@ -121,7 +138,7 @@ export const useAgentVaultSetupProgress = (orgId: string, projectId: string) => 
 export type TAgentVaultSetupProgress = ReturnType<typeof useAgentVaultSetupProgress>;
 
 // Every target here takes the `create` search flag (agentVaultCreateIntentSearchParams). Setting a project up is
-// admin work, so a bundle step opens the Administration view of the bundles. The proxy step opens MCP gateways when
+// admin work, so a bundle step opens the All resources view of the bundles. The proxy step opens MCP gateways when
 // only a gateway exists.
 export const agentVaultSetupStepLink = (
   step: AgentVaultSetupStep,
@@ -150,7 +167,7 @@ export const agentVaultSetupStepLink = (
     } as const;
   if (step === AgentVaultSetupStep.Session)
     return {
-      to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/sessions"),
+      to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services"),
       params: { orgId, projectId }
     } as const;
   return {
@@ -176,7 +193,7 @@ export const useOpenAgentVaultSetupStep = (
   return (step: AgentVaultSetupStep) => {
     const link = agentVaultSetupStepLink(step, orgId, projectId, progress);
     const opensCreate = doesStepOpenCreate(step, progress);
-    // My and All access bundles share a path, so only the search tells them apart.
+    // My and All services share a path, so only the search tells them apart.
     const isHere = Boolean(
       matchRoute({
         to: link.to,

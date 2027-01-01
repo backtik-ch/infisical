@@ -5,6 +5,7 @@ import {
   AgentVaultHttpMethod,
   AgentVaultMcpAuthorizationRefusal,
   AgentVaultMcpAvailability,
+  AgentVaultMcpGatewayHosting,
   AgentVaultMcpTransport,
   AgentVaultMemberType,
   AgentVaultOauthAuthorizationStatus,
@@ -198,10 +199,29 @@ export type TAgentVaultServiceConfig =
       responseMasking: TAgentVaultResponseMasking | null;
     }
   | {
-      type: AgentVaultServiceType.Postgres | AgentVaultServiceType.Mysql;
+      type:
+        | AgentVaultServiceType.Postgres
+        | AgentVaultServiceType.Mysql
+        | AgentVaultServiceType.Cockroachdb;
       host: string;
       port: number;
       database: string;
+      tls: TAgentVaultNativeTls;
+    }
+  | {
+      type: AgentVaultServiceType.Clickhouse;
+      host: string;
+      // The HTTP port.
+      port: number;
+      // null leaves clickhouse-client without a port to connect to.
+      nativePort: number | null;
+      database: string;
+      tls: TAgentVaultNativeTls;
+    }
+  | {
+      type: AgentVaultServiceType.Redis;
+      host: string;
+      port: number;
       tls: TAgentVaultNativeTls;
     }
   | {
@@ -209,6 +229,13 @@ export type TAgentVaultServiceConfig =
       host: string;
       port: number;
     };
+
+type TAgentVaultBasicOnlyNativeServiceType =
+  | AgentVaultServiceType.Postgres
+  | AgentVaultServiceType.Mysql
+  | AgentVaultServiceType.Cockroachdb
+  | AgentVaultServiceType.Clickhouse
+  | AgentVaultServiceType.Redis;
 
 type TAgentVaultServiceConfigOf<T extends AgentVaultServiceType> = Extract<
   TAgentVaultServiceConfig,
@@ -240,7 +267,7 @@ export type TAgentVaultService = (
       >;
       customHeaders: TAgentVaultCustomHeaderSummary[];
     })
-  | (TAgentVaultServiceConfigOf<AgentVaultServiceType.Postgres | AgentVaultServiceType.Mysql> & {
+  | (TAgentVaultServiceConfigOf<TAgentVaultBasicOnlyNativeServiceType> & {
       credential: TAgentVaultCredentialSummaryOf<AgentVaultCredentialType.Basic>;
     })
   | (TAgentVaultServiceConfigOf<AgentVaultServiceType.Ssh> & {
@@ -414,9 +441,13 @@ export type TAgentVaultAccessBundleListItem = TAgentVaultAccessBundle & {
   servicesRequiringSetup: { id: string; name: string }[];
 };
 
+// A service in an access bundle, with the same bundles and counts the services list gives it.
+export type TAgentVaultBundleService = TAgentVaultService &
+  Pick<TAgentVaultProjectService, "accessBundles" | "accessCounts" | "directGrantCounts">;
+
 export type TAgentVaultAccessBundleDetails = TAgentVaultAccessBundle & {
   projectId: string;
-  services: TAgentVaultService[];
+  services: TAgentVaultBundleService[];
 };
 
 export type TAgentVaultSessionAccessBundle = {
@@ -452,7 +483,7 @@ export type TAgentVaultSessionInlineService = (
       credential: TAgentVaultInlineCredentialSummaryOf<AgentVaultCredentialType.Bearer>;
       customHeaders: TAgentVaultInlineCustomHeaderSummary[];
     })
-  | (TAgentVaultServiceConfigOf<AgentVaultServiceType.Postgres | AgentVaultServiceType.Mysql> & {
+  | (TAgentVaultServiceConfigOf<TAgentVaultBasicOnlyNativeServiceType> & {
       credential: TAgentVaultInlineCredentialSummaryOf<AgentVaultCredentialType.Basic>;
     })
   | (TAgentVaultServiceConfigOf<AgentVaultServiceType.Ssh> & {
@@ -675,28 +706,49 @@ export type TAgentVaultProxyWithToken = TAgentVaultProxyToken & {
 export type TListAgentVaultMcpGatewaysDTO = TListAgentVaultProxiesDTO;
 
 // Members, who can only read, get the id, name, MCP URL and status; the rest is set for those who can edit.
-export type TAgentVaultMcpGateway = {
+type TAgentVaultMcpGatewayBase = {
   id: string;
   name: string;
-  /** The public URL with /mcp, which apps connect to. */
-  mcpUrl: string;
-  heartbeat: string | null;
   isHealthy: boolean;
   projectId?: string;
   description?: string | null;
-  /** An origin only, such as https://mcp.example.com. */
-  publicUrl?: string;
   pollInterval?: number;
   createdAt?: string;
   updatedAt?: string;
 };
+
+export type TAgentVaultSelfHostedMcpGateway = TAgentVaultMcpGatewayBase & {
+  hosting: AgentVaultMcpGatewayHosting.SelfHosted;
+  /** The public URL with /mcp, which apps connect to. */
+  mcpUrl: string;
+  heartbeat: string | null;
+  enabled: true;
+  isAvailable: true;
+  unavailableReason: null;
+  /** An origin only, such as https://mcp.example.com. */
+  publicUrl?: string;
+};
+
+/** The project's MCP gateway that Infisical runs. Admins turn it off and on; it has no heartbeat or public URL. */
+export type TAgentVaultManagedMcpGateway = TAgentVaultMcpGatewayBase & {
+  hosting: AgentVaultMcpGatewayHosting.Managed;
+  /** Null while it can't be served on this instance (see unavailableReason). */
+  mcpUrl: string | null;
+  heartbeat: null;
+  enabled: boolean;
+  isAvailable: boolean;
+  unavailableReason: string | null;
+  publicUrl?: null;
+};
+
+export type TAgentVaultMcpGateway = TAgentVaultSelfHostedMcpGateway | TAgentVaultManagedMcpGateway;
 
 export type TAgentVaultMcpGatewayToken = {
   mcpGatewayToken: string;
 };
 
 export type TAgentVaultMcpGatewayWithToken = TAgentVaultMcpGatewayToken & {
-  mcpGateway: TAgentVaultMcpGateway;
+  mcpGateway: TAgentVaultSelfHostedMcpGateway;
 };
 
 export type TListAgentVaultSessionsDTO = {
@@ -751,12 +803,36 @@ export type TCreateAgentVaultServiceDTO = {
       responseMasking?: TAgentVaultResponseMasking | null;
     }
   | {
-      type: AgentVaultServiceType.Postgres | AgentVaultServiceType.Mysql;
+      type:
+        | AgentVaultServiceType.Postgres
+        | AgentVaultServiceType.Mysql
+        | AgentVaultServiceType.Cockroachdb;
       name: string;
       description?: string;
       host: string;
       port?: number;
       database: string;
+      tls?: TAgentVaultNativeTlsInput;
+      credential: TAgentVaultBasicCredentialInput;
+    }
+  | {
+      type: AgentVaultServiceType.Clickhouse;
+      name: string;
+      description?: string;
+      host: string;
+      // The HTTP port. Required: it depends on TLS, so the API has no default.
+      port: number;
+      nativePort?: number;
+      database: string;
+      tls?: TAgentVaultNativeTlsInput;
+      credential: TAgentVaultBasicCredentialInput;
+    }
+  | {
+      type: AgentVaultServiceType.Redis;
+      name: string;
+      description?: string;
+      host: string;
+      port?: number;
       tls?: TAgentVaultNativeTlsInput;
       credential: TAgentVaultBasicCredentialInput;
     }
@@ -784,6 +860,8 @@ export type TUpdateAgentVaultServiceDTO = {
   allowedTools?: string[] | null;
   host?: string;
   port?: number;
+  // ClickHouse only. null removes it.
+  nativePort?: number | null;
   database?: string;
   tls?: TAgentVaultNativeTlsInput;
   credential?: TAgentVaultCredentialUpdate | TAgentVaultSshKeyCredentialUpdate;
@@ -915,6 +993,8 @@ export type TUpdateAgentVaultMcpGatewayDTO = {
   description?: string | null;
   publicUrl?: string;
   pollInterval?: number;
+  /** The managed MCP gateway only. */
+  enabled?: boolean;
 };
 
 export type TAgentVaultSessionLogExternalStorage = {
@@ -1472,7 +1552,7 @@ export type TAgentVaultMcpAuthorizationRequest = {
   organizations?: TAgentVaultMcpOrgRef[];
   refusal: { code: AgentVaultMcpAuthorizationRefusal; message: string } | null;
   project?: { id: string; name: string };
-  mcpGateway?: { name: string; publicUrl: string };
+  mcpGateway?: { name: string; publicUrl: string | null; mcpUrl: string };
   services?: TAgentVaultMcpAuthorizationService[];
 };
 

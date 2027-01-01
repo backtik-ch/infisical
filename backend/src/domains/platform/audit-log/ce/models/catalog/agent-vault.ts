@@ -86,6 +86,8 @@ export interface AgentVaultMcpGatewayUpdateEvent {
     // As stored, the canonical spelling of what was sent.
     publicUrl?: string;
     pollInterval?: number;
+    // Only the managed MCP gateway can be turned off; its app sessions are kept.
+    enabled?: boolean;
     // Only when the public URL changed, which disconnects every app connected through the MCP gateway.
     disconnectedAppSessionCount?: number;
   };
@@ -211,6 +213,8 @@ export interface AgentVaultServiceCreateEvent {
     // Database and SSH services only. A host pattern is never set on those, so they report these instead.
     host?: string;
     port?: number;
+    // ClickHouse services only: the native TCP port, beside the HTTP one in `port`.
+    nativePort?: number;
     database?: string;
     tlsEnabled?: boolean;
     tlsVerify?: boolean;
@@ -266,6 +270,8 @@ export interface AgentVaultServiceUpdateEvent {
     // Database and SSH services only. A host pattern is never set on those, so they report these instead.
     host?: string;
     port?: number;
+    // Null when the update removed a ClickHouse service's native port.
+    nativePort?: number | null;
     database?: string;
     tlsEnabled?: boolean;
     tlsVerify?: boolean;
@@ -789,6 +795,7 @@ export interface AgentVaultSessionMintEvent {
           hostPattern?: string;
           host?: string;
           port?: number;
+          nativePort?: number;
           database?: string;
           tlsEnabled?: boolean;
           tlsVerify?: boolean;
@@ -824,7 +831,8 @@ export interface AgentVaultSessionMintEvent {
     // registered in the organization; key is the app Infisical recognises the client ID as ("claude", "chatgpt"), null
     // when it recognises none.
     client?: TAgentVaultSessionClientAudit;
-    // The MCP gateway the app signed in to, and its public address.
+    // The MCP gateway the app signed in to. publicUrl is a self-hosted MCP gateway's public address (an origin), and
+    // for the managed MCP gateway the whole MCP URL the app connected to, since it has no public address of its own.
     mcpGatewayName?: string;
     publicUrl?: string;
   };

@@ -24,6 +24,7 @@ import { userKeys } from "@app/hooks/api/users";
 import { useLastLogin } from "@app/hooks/useLastLogin";
 
 import { v4Path } from "../../links";
+import { AuthentikLoginButton } from "../components/AuthentikLoginButton";
 import { AuthPage } from "../components/AuthPage";
 import { PasswordInput } from "../components/PasswordInput";
 import { ProviderButton, ProviderMark } from "../components/ProviderButton";
@@ -67,7 +68,7 @@ export const LoginPage = ({ isAdmin }: { isAdmin?: boolean }) => {
   const { config } = useServerConfig();
   const { data: serverDetails } = useFetchServerStatus();
   const { lastLogin, saveLastLogin } = useLastLogin();
-  const { callback_port: callbackPortNumber } = useSearch({ from: "/v4/_v4-auth" });
+  const { callback_port: callbackPortNumber } = useSearch({ from: "/_v4-auth" });
   const callbackPort = callbackPortNumber ? String(callbackPortNumber) : null;
 
   const [isLoading, setIsLoading] = useState(false);
@@ -358,11 +359,8 @@ export const LoginPage = ({ isAdmin }: { isAdmin?: boolean }) => {
       }
     >
       {showAuthentik && (
-        <ProviderButton
-          provider={LoginMethod.AUTHENTIK}
-          label="Continue with Authentik"
-          ariaLabel="Continue with Authentik"
-          badge={lastUsedMethod === LoginMethod.AUTHENTIK ? "Last used" : undefined}
+        <AuthentikLoginButton
+          isLastUsed={lastUsedMethod === LoginMethod.AUTHENTIK}
           onClick={() => handleSocialLogin(LoginMethod.AUTHENTIK)}
         />
       )}
